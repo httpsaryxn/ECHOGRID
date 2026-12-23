@@ -25,12 +25,21 @@ class CitizenShell extends StatefulWidget {
 
 class _CitizenShellState extends State<CitizenShell> {
   int _currentIndex = 0;
+  final Set<int> _visitedTabs = <int>{0};
+
+  void _selectTab(int idx) {
+    setState(() {
+      _currentIndex = idx;
+      _visitedTabs.add(idx);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final AppStateProvider appState = context.watch<AppStateProvider>();
     final bool isDisaster = appState.appMode == AppMode.disaster;
     final bool isWeatherHero = _currentIndex == 0 && !isDisaster;
+    final bool isFullBleedMap = _currentIndex == 1;
     final bool enableBlur = !appState.shouldDisableAnimations;
 
     final String title = switch (_currentIndex) {
@@ -40,13 +49,18 @@ class _CitizenShellState extends State<CitizenShell> {
       _ => 'Family Vault',
     };
 
+    // Lazy-mount secondary tabs so Map/Video don't compete on frame 1 startup.
     final List<Widget> pages = <Widget>[
-      CitizenHomeScreen(
-        onOpenTab: (int tabIdx) => setState(() => _currentIndex = tabIdx),
-      ),
-      const CitizenMapScreen(),
-      const Building2dScreen(),
-      const FamilyScreen(),
+      CitizenHomeScreen(onOpenTab: _selectTab),
+      _visitedTabs.contains(1)
+          ? CitizenMapScreen(isActive: _currentIndex == 1)
+          : const SizedBox.shrink(),
+      _visitedTabs.contains(2)
+          ? const Building2dScreen()
+          : const SizedBox.shrink(),
+      _visitedTabs.contains(3)
+          ? const FamilyScreen()
+          : const SizedBox.shrink(),
     ];
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -56,7 +70,9 @@ class _CitizenShellState extends State<CitizenShell> {
         extendBodyBehindAppBar: isWeatherHero,
         backgroundColor:
             isDisaster ? EchoTheme.oledBlack : EchoTheme.obsidianBg,
-        appBar: AppBar(
+        appBar: isFullBleedMap
+            ? null
+            : AppBar(
           backgroundColor: isWeatherHero
               ? Colors.transparent
               : (isDisaster ? EchoTheme.oledBlack : EchoTheme.obsidianBg),
@@ -121,7 +137,7 @@ class _CitizenShellState extends State<CitizenShell> {
               index: _currentIndex,
               children: pages,
             ),
-            if (!isDisaster)
+            if (!isDisaster && !isFullBleedMap)
               Positioned(
                 left: 0,
                 right: 0,
@@ -142,7 +158,7 @@ class _CitizenShellState extends State<CitizenShell> {
               currentIndex: _currentIndex,
               isDisaster: isDisaster,
               enableBlur: enableBlur,
-              onTap: (int idx) => setState(() => _currentIndex = idx),
+              onTap: _selectTab,
             ),
           ),
         ),
@@ -260,11 +276,13 @@ class _FloatingLightBlurDock extends StatelessWidget {
 
     if (isDisaster || !enableBlur) return dockInner;
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(30),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-        child: dockInner,
+    return RepaintBoundary(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(30),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+          child: dockInner,
+        ),
       ),
     );
   }
