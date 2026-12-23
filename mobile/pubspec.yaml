@@ -40,6 +40,11 @@ dependencies:
   battery_plus: ^7.1.2
   url_launcher: ^6.3.3
   video_player: ^2.11.1
+  flutter_map: ^8.4.0
+  latlong2: ^0.10.1
+  geolocator: ^14.1.2
+  http: ^1.7.0
+  webview_flutter: ^4.14.1
 
 dev_dependencies:
   flutter_test:
@@ -66,6 +71,7 @@ flutter:
   assets:
     - assets/weather/
     - assets/viewer3d/
+    - assets/map3d/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

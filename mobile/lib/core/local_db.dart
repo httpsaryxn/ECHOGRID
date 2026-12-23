@@ -5,10 +5,11 @@ import 'package:sqflite/sqflite.dart';
 
 import '../models/building_blueprint.dart';
 import '../models/family_profile.dart';
+import '../models/map_models.dart';
 import 'constants.dart';
 
 /// Offline-first SQLite database helper.
-/// Boot never blocks on network calls: local vault is seeded on first create.
+/// Boot never blocks on network calls: local vault & sample hazards are seeded locally.
 class LocalDb {
   LocalDb._();
 
@@ -22,7 +23,7 @@ class LocalDb {
 
     _db = await openDatabase(
       dbPath,
-      version: 1,
+      version: 2,
       onCreate: (Database db, int version) async {
         await db.execute('''
           CREATE TABLE family_profile (
@@ -56,6 +57,8 @@ class LocalDb {
           )
         ''');
 
+        await _createAndSeedHazardsTable(db);
+
         // Seed default building offline out of the box (KHG-SEC3-B14).
         await db.insert(
           'building_blueprints',
@@ -83,9 +86,87 @@ class LocalDb {
           conflictAlgorithm: ConflictAlgorithm.replace,
         );
       },
+      onUpgrade: (Database db, int oldVersion, int newVersion) async {
+        if (oldVersion < 2) {
+          await _createAndSeedHazardsTable(db);
+        }
+      },
     );
 
     return _db!;
+  }
+
+  static Future<void> _createAndSeedHazardsTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS road_hazards (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        lat REAL NOT NULL,
+        lng REAL NOT NULL,
+        hazard_type TEXT NOT NULL,
+        severity TEXT NOT NULL DEFAULT 'impassable',
+        note TEXT NOT NULL DEFAULT '',
+        reported_at TEXT NOT NULL,
+        synced INTEGER NOT NULL DEFAULT 0,
+        is_user_contributed INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+
+    final DateTime now = DateTime.now().toUtc();
+    final List<RoadHazardReport> seeded = <RoadHazardReport>[
+      RoadHazardReport(
+        id: 'hz-sec3-circle',
+        title: 'Sector 3 Main Circle',
+        lat: 19.0484,
+        lng: 73.0686,
+        hazardType: 'flooded_road',
+        severity: 'impassable',
+        note: 'Waist-deep waterlogging near bus stop; avoid vehicles.',
+        reportedAt: now.subtract(const Duration(minutes: 4)),
+        synced: true,
+      ),
+      RoadHazardReport(
+        id: 'hz-station-underpass',
+        title: 'Station Road Underpass',
+        lat: 19.0457,
+        lng: 73.0715,
+        hazardType: 'live_wire',
+        severity: 'impassable',
+        note: 'Snapped overhead line near wet drainage grate.',
+        reportedAt: now.subtract(const Duration(minutes: 11)),
+        synced: true,
+      ),
+      RoadHazardReport(
+        id: 'hz-east-lane',
+        title: 'Sai Krupa East Lane',
+        lat: 19.0470,
+        lng: 73.0718,
+        hazardType: 'fallen_tree',
+        severity: 'knee_deep',
+        note: 'Partial branch blockage; passable on foot with caution.',
+        reportedAt: now.subtract(const Duration(minutes: 16)),
+        synced: true,
+      ),
+      RoadHazardReport(
+        id: 'hz-nullah-bridge',
+        title: 'Kharghar Creek Service Rd',
+        lat: 19.0496,
+        lng: 73.0672,
+        hazardType: 'dead_end',
+        severity: 'impassable',
+        note: 'Barricaded by municipal crew due to tidal backflow.',
+        reportedAt: now.subtract(const Duration(minutes: 24)),
+        synced: true,
+      ),
+    ];
+
+    for (final RoadHazardReport report in seeded) {
+      await db.insert(
+        'road_hazards',
+        report.toDbMap(),
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+    }
   }
 
   Future<FamilyProfile> loadFamilyProfile() async {
@@ -127,5 +208,27 @@ class LocalDb {
             as Map<String, dynamic>;
     return BuildingBlueprint.fromJson(decoded);
   }
-}
 
+  Future<List<RoadHazardReport>> loadRoadHazards() async {
+    final Database db = await database;
+    final List<Map<String, dynamic>> rows = await db.query(
+      'road_hazards',
+      orderBy: 'reported_at DESC',
+    );
+    return rows.map(RoadHazardReport.fromDbMap).toList();
+  }
+
+  Future<void> insertRoadHazard(RoadHazardReport report) async {
+    final Database db = await database;
+    await db.insert(
+      'road_hazards',
+      report.toDbMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> deleteRoadHazard(String id) async {
+    final Database db = await database;
+    await db.delete('road_hazards', where: 'id = ?', whereArgs: <Object>[id]);
+  }
+}

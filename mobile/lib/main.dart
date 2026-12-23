@@ -6,6 +6,7 @@ import 'core/theme.dart';
 import 'features/citizen/citizen_shell.dart';
 import 'features/rescuer/rescuer_shell.dart';
 import 'providers/app_state_provider.dart';
+import 'providers/citizen_map_provider.dart';
 import 'providers/citizen_provider.dart';
 import 'providers/rescuer_provider.dart';
 
@@ -26,6 +27,9 @@ class EchoGridApp extends StatelessWidget {
         ),
         ChangeNotifierProvider<CitizenProvider>(
           create: (_) => CitizenProvider(),
+        ),
+        ChangeNotifierProvider<CitizenMapProvider>(
+          create: (_) => CitizenMapProvider(),
         ),
         ChangeNotifierProvider<RescuerProvider>(
           create: (_) => RescuerProvider(),
