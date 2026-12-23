@@ -32,12 +32,20 @@ class CitizenHomeScreen extends StatelessWidget {
   }
 }
 
-class _EditorialWeatherHome extends StatelessWidget {
+class _EditorialWeatherHome extends StatefulWidget {
   const _EditorialWeatherHome({this.onOpenTab});
 
   final ValueChanged<int>? onOpenTab;
 
-  void _stepWeather(BuildContext context, int delta) {
+  @override
+  State<_EditorialWeatherHome> createState() => _EditorialWeatherHomeState();
+}
+
+class _EditorialWeatherHomeState extends State<_EditorialWeatherHome> {
+  double _dragAccumX = 0;
+  bool _swipeHandled = false;
+
+  void _stepWeather(int delta) {
     final AppStateProvider appState = context.read<AppStateProvider>();
     final List<WeatherPreset> list = AppConstants.weatherPresets;
     final int idx = list.indexWhere(
@@ -45,6 +53,33 @@ class _EditorialWeatherHome extends StatelessWidget {
     );
     final int nextIdx = (idx + delta + list.length) % list.length;
     appState.setWeatherCondition(list[nextIdx].condition);
+  }
+
+  void _onHeroDragStart(DragStartDetails _) {
+    _dragAccumX = 0;
+    _swipeHandled = false;
+  }
+
+  void _onHeroDragUpdate(DragUpdateDetails details) {
+    if (_swipeHandled) return;
+    _dragAccumX += details.delta.dx;
+    if (_dragAccumX <= -44) {
+      _swipeHandled = true;
+      _stepWeather(1);
+    } else if (_dragAccumX >= 44) {
+      _swipeHandled = true;
+      _stepWeather(-1);
+    }
+  }
+
+  void _onHeroDragEnd(DragEndDetails details) {
+    if (_swipeHandled) return;
+    final double vx = details.primaryVelocity ?? 0;
+    if (vx <= -140) {
+      _stepWeather(1);
+    } else if (vx >= 140) {
+      _stepWeather(-1);
+    }
   }
 
   @override
@@ -62,7 +97,7 @@ class _EditorialWeatherHome extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
-        // Fullscreen looping weather video with seamless progressive blur
+        // Fullscreen looping weather video with tuned progressive blur
         Positioned.fill(
           child: WeatherVideoBackdrop(
             condition: preset.condition,
@@ -79,14 +114,12 @@ class _EditorialWeatherHome extends StatelessWidget {
             bottomInset + 116,
           ),
           children: <Widget>[
-            // Swipeable Hero Zone (OSAKA-style bold upper title + lower pin)
+            // Instant-response swipeable Hero Zone (triggers on 44px drag OR gentle flick)
             GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onHorizontalDragEnd: (DragEndDetails details) {
-                final double vx = details.primaryVelocity ?? 0;
-                if (vx < -220) _stepWeather(context, 1);
-                if (vx > 220) _stepWeather(context, -1);
-              },
+              behavior: HitTestBehavior.opaque,
+              onHorizontalDragStart: _onHeroDragStart,
+              onHorizontalDragUpdate: _onHeroDragUpdate,
+              onHorizontalDragEnd: _onHeroDragEnd,
               child: ConstrainedBox(
                 constraints: BoxConstraints(
                   minHeight: (screenH * 0.46).clamp(320.0, 420.0),
@@ -297,12 +330,14 @@ class _EditorialWeatherHome extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 18),
-                RadialTickGauge(
-                  value: preset.riskScore,
-                  label: 'Sector 3 Index',
-                  statusLabel: preset.riskLabel,
-                  accentColor: preset.accentColor,
-                  size: 192,
+                RepaintBoundary(
+                  child: RadialTickGauge(
+                    value: preset.riskScore,
+                    label: 'Sector 3 Index',
+                    statusLabel: preset.riskLabel,
+                    accentColor: preset.accentColor,
+                    size: 192,
+                  ),
                 ),
               ],
             ),
@@ -338,10 +373,12 @@ class _EditorialWeatherHome extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 14),
-            SteppedForecastChart(
-              values: preset.hourlyIntensity,
-              accentColor: preset.accentColor,
-              peakLabel: preset.peakLabel,
+            RepaintBoundary(
+              child: SteppedForecastChart(
+                values: preset.hourlyIntensity,
+                accentColor: preset.accentColor,
+                peakLabel: preset.peakLabel,
+              ),
             ),
 
             Padding(
@@ -360,7 +397,7 @@ class _EditorialWeatherHome extends StatelessWidget {
                     label: 'Family Vault',
                     value: 'F${citizen.profile.floor} · ${citizen.profile.headcount}P',
                     icon: Icons.family_restroom_rounded,
-                    onTap: () => onOpenTab?.call(3),
+                    onTap: () => widget.onOpenTab?.call(3),
                   ),
                 ),
                 Container(
@@ -373,7 +410,7 @@ class _EditorialWeatherHome extends StatelessWidget {
                     label: 'Blueprint',
                     value: citizen.blueprint.buildingId,
                     icon: Icons.apartment_rounded,
-                    onTap: () => onOpenTab?.call(2),
+                    onTap: () => widget.onOpenTab?.call(2),
                   ),
                 ),
                 Container(

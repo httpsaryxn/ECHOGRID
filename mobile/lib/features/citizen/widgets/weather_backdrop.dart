@@ -360,12 +360,12 @@ class _WeatherScenePainter extends CustomPainter {
       ).createShader(rect);
     canvas.drawRect(rect, crimson);
 
-    // Heavy wind-driven diagonal rain
+    // Heavy wind-driven diagonal rain (tuned for smooth mobile framerate)
     _drawRainStreaks(
       canvas,
       size,
-      count: 105,
-      speedMultiplier: 1.9,
+      count: 48,
+      speedMultiplier: 1.8,
       angleRad: 0.30,
       color: const Color(0xFFCBD5E1).withValues(alpha: 0.3),
       strokeWidth: 1.3,
@@ -441,12 +441,12 @@ class _WeatherScenePainter extends CustomPainter {
       ).createShader(Rect.fromCircle(center: eye, radius: size.width * 0.44));
     canvas.drawCircle(eye, size.width * 0.44, eyeGlow);
 
-    // Intense near-horizontal cyclone rain squall
+    // Intense near-horizontal cyclone rain squall (tuned for mobile GPU)
     _drawRainStreaks(
       canvas,
       size,
-      count: 130,
-      speedMultiplier: 2.6,
+      count: 60,
+      speedMultiplier: 2.5,
       angleRad: 0.58,
       color: const Color(0xFFFCA5A5).withValues(alpha: 0.24),
       strokeWidth: 1.4,
@@ -462,17 +462,21 @@ class _WeatherScenePainter extends CustomPainter {
     required Color color,
     required double scale,
   }) {
-    final Paint paint = Paint()
-      ..color = color
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 24);
+    // Soft radial gradient cloud puffs (no expensive MaskFilter.blur per frame)
     final double baseX = (drift * size.width * 1.4) - size.width * 0.3;
     final double y = size.height * yRatio;
-    for (int i = 0; i < 6; i++) {
-      final double cx = (baseX + i * size.width * 0.26) % (size.width * 1.5) -
+    for (int i = 0; i < 5; i++) {
+      final double cx = (baseX + i * size.width * 0.30) % (size.width * 1.5) -
           size.width * 0.25;
       final double cy = y + math.sin(i * 1.7) * 18;
-      final double r = (48 + (i % 3) * 24) * scale;
-      canvas.drawCircle(Offset(cx, cy), r, paint);
+      final double r = (56 + (i % 3) * 24) * scale;
+      final Offset center = Offset(cx, cy);
+      final Paint paint = Paint()
+        ..shader = RadialGradient(
+          colors: <Color>[color, color.withValues(alpha: 0.0)],
+          stops: const <double>[0.25, 1.0],
+        ).createShader(Rect.fromCircle(center: center, radius: r));
+      canvas.drawCircle(center, r, paint);
     }
   }
 

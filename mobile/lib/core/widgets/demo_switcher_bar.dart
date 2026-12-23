@@ -79,14 +79,16 @@ class DemoSwitcherPill extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(24),
           onTap: () => _openSwitcherSheet(context),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(24),
-            child: useBlur
-                ? BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                    child: pillContent,
-                  )
-                : pillContent,
+          child: RepaintBoundary(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(24),
+              child: useBlur
+                  ? BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+                      child: pillContent,
+                    )
+                  : pillContent,
+            ),
           ),
         ),
       ),
