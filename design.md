@@ -229,3 +229,4 @@ Use the crisp system sans-serif (`Roboto` on Android) with tight display trackin
 - **DO NOT** use paid Google Maps SDK — style free `flutter_map` + OpenStreetMap tiles with a muted dark atmospheric color filter (`ColorFilter.matrix`) to match Screenshot 1.
 - **DO NOT** block screen boot on network calls or video initialization; always show the offline fallback backdrop or SQLite cache instantaneously.
 - **ALWAYS** keep blur/video/animations gated behind `!appState.shouldDisableAnimations` (`Disaster Mode` or Battery Guard `<15%`).
+
