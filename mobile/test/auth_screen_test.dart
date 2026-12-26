@@ -119,9 +119,11 @@ void main() {
     final AppStateProvider state = AppStateProvider();
     addTearDown(state.dispose);
 
+    expect(state.showAuthGate, isTrue);
     expect(state.offlineBypass, isFalse);
     state.setUserRole(UserRole.citizen);
     expect(state.offlineBypass, isTrue);
+    expect(state.showAuthGate, isFalse);
   });
 
   testWidgets(

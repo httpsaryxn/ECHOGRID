@@ -55,10 +55,9 @@ class AppStateProvider extends ChangeNotifier {
   bool get isVerified => _profile?.isVerified ?? false;
   bool get offlineBypass => _offlineBypass;
 
-  /// Non-blocking auth gate: skipped when unconfigured, offline-bypassed,
+  /// Auth gate: shown on fresh launch until authenticated, bypassed offline,
   /// in Disaster Mode, or at critical battery (< 5%).
   bool get showAuthGate =>
-      SupabaseService.isConfigured &&
       !_isAuthenticated &&
       !_offlineBypass &&
       _appMode != AppMode.disaster &&
