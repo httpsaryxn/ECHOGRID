@@ -86,4 +86,73 @@ void main() {
     state.setUserRole(UserRole.citizen);
     expect(state.offlineBypass, isTrue);
   });
+
+  testWidgets(
+      'Sign In offers Forgot password, Google placeholder, 6-digit code sheet, and Sign up link',
+      (WidgetTester tester) async {
+    final AppStateProvider state = AppStateProvider();
+    addTearDown(state.dispose);
+
+    await tester.pumpWidget(_wrapAuth(state));
+
+    expect(find.text('Forgot password?'), findsOneWidget);
+    expect(find.text('Continue with Google'), findsOneWidget);
+    expect(find.text('Email 6-digit code'), findsOneWidget);
+    expect(find.text('New to EchoGrid? Sign up', findRichText: true), findsOneWidget);
+
+    // Forgot password sheet
+    await tester.tap(find.text('Forgot password?'));
+    await tester.pumpAndSettle();
+    expect(find.text('Reset password'), findsOneWidget);
+    expect(find.text('Send Reset Link'), findsOneWidget);
+    Navigator.of(tester.element(find.text('Reset password'))).pop();
+    await tester.pumpAndSettle();
+
+    // Email 6-digit code sheet
+    await tester.ensureVisible(find.text('Email 6-digit code'));
+    await tester.tap(find.text('Email 6-digit code'));
+    await tester.pumpAndSettle();
+    expect(find.text('Send Code'), findsOneWidget);
+    Navigator.of(tester.element(find.text('Send Code'))).pop();
+    await tester.pumpAndSettle();
+
+    // Google placeholder banner
+    await tester.ensureVisible(find.text('Continue with Google'));
+    await tester.tap(find.text('Continue with Google'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Google sign-in is not configured yet'), findsOneWidget);
+
+    // Switch to Sign Up via bottom link
+    await tester.ensureVisible(
+      find.text('New to EchoGrid? Sign up', findRichText: true),
+    );
+    await tester.tap(find.text('New to EchoGrid? Sign up', findRichText: true));
+    await tester.pumpAndSettle();
+    expect(find.text('Create your EchoGrid profile'), findsOneWidget);
+  });
+
+  testWidgets('OS reduced-motion disables BackdropFilter and layered shadows',
+      (WidgetTester tester) async {
+    final AppStateProvider state = AppStateProvider();
+    addTearDown(state.dispose);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppStateProvider>.value(
+        value: state,
+        child: const MediaQuery(
+          data: MediaQueryData(disableAnimations: true),
+          child: MaterialApp(home: AuthScreen()),
+        ),
+      ),
+    );
+
+    expect(find.byType(BackdropFilter), findsNothing);
+    final Iterable<DecoratedBox> boxes =
+        tester.widgetList<DecoratedBox>(find.byType(DecoratedBox));
+    final bool hasBoxShadow = boxes.any((DecoratedBox box) {
+      final Decoration dec = box.decoration;
+      return dec is BoxDecoration && (dec.boxShadow?.isNotEmpty ?? false);
+    });
+    expect(hasBoxShadow, isFalse);
+  });
 }

@@ -17,7 +17,8 @@ class DemoSwitcherPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppStateProvider state = context.watch<AppStateProvider>();
-    final bool useBlur = !state.shouldDisableAnimations;
+    final bool useBlur = !state.shouldDisableAnimations &&
+        !MediaQuery.disableAnimationsOf(context);
 
     final String label = state.userRole == UserRole.rescuer
         ? 'Rescuer'

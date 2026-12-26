@@ -140,6 +140,42 @@ class SupabaseService {
     await activeClient.auth.signOut();
   }
 
+  static Future<void> resetPasswordForEmail(String email) async {
+    final SupabaseClient activeClient = _requireClient();
+    await activeClient.auth.resetPasswordForEmail(email.trim());
+  }
+
+  static Future<void> sendEmailOtp(String email) async {
+    final SupabaseClient activeClient = _requireClient();
+    await activeClient.auth.signInWithOtp(email: email.trim());
+  }
+
+  static Future<AuthResponse> verifyEmailOtp({
+    required String email,
+    required String token,
+  }) async {
+    final SupabaseClient activeClient = _requireClient();
+    final AuthResponse response = await activeClient.auth.verifyOTP(
+      email: email.trim(),
+      token: token.trim(),
+      type: OtpType.email,
+    );
+    if (response.session != null) {
+      await fetchOrEnsureProfile();
+    }
+    return response;
+  }
+
+  /// TODO(auth): Configure Google OAuth provider & Android deep-link callback
+  /// in Supabase Dashboard before switching to `signInWithOAuth(OAuthProvider.google)`.
+  static Future<void> signInWithGoogle() {
+    return Future<void>.error(
+      UnsupportedError(
+        'Google sign-in is not configured yet. Use email, 6-digit code, or continue offline.',
+      ),
+    );
+  }
+
   /// Reads the signed-in user's authoritative `public.profiles` row, creating
   /// it from signup metadata if missing (omitting `is_verified` so DB enforces `false`).
   static Future<UserProfile?> fetchOrEnsureProfile() async {
