@@ -33,15 +33,42 @@ void main() {
     expect(find.text('Organization'), findsNothing);
 
     await tester.tap(find.text('Rescue Team'));
-    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.text('Account'), findsOneWidget);
+    expect(find.text('Rescue Unit'), findsOneWidget);
+    expect(find.text('Continue'), findsOneWidget);
+    expect(find.text('Organization'), findsNothing);
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Full name'),
+      'Aryan Darekar',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Email'),
+      'aryan@ndrf.gov.in',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Password'),
+      'secret123',
+    );
+    await tester.ensureVisible(find.text('Continue'));
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+
     expect(find.text('Organization'), findsOneWidget);
     expect(find.text('Team code (optional)'), findsOneWidget);
     expect(
       find.text('Rescue team verification is approved server-side.'),
       findsOneWidget,
     );
+    expect(find.text('Create Account'), findsOneWidget);
     expect(find.byType(Switch), findsNothing);
     expect(find.byType(Checkbox), findsNothing);
+
+    await tester.tap(find.text('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Full name'), findsOneWidget);
+    expect(find.text('Organization'), findsNothing);
   });
 
   testWidgets(

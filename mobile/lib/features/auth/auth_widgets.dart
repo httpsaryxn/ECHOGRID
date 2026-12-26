@@ -580,3 +580,153 @@ class StatusBanner extends StatelessWidget {
     );
   }
 }
+
+/// Compact React-Bits-inspired pill + progress bar step indicator for Rescue Team Sign Up.
+class AuthStepIndicator extends StatelessWidget {
+  const AuthStepIndicator({
+    super.key,
+    required this.currentStep,
+    required this.steps,
+    required this.accentColor,
+    required this.reduceMotion,
+    required this.useBlur,
+  });
+
+  final int currentStep;
+  final List<String> steps;
+  final Color accentColor;
+  final bool reduceMotion;
+  final bool useBlur;
+
+  @override
+  Widget build(BuildContext context) {
+    final Duration duration =
+        reduceMotion ? Duration.zero : const Duration(milliseconds: 200);
+
+    return Row(
+      children: <Widget>[
+        for (int i = 0; i < steps.length; i++) ...<Widget>[
+          _StepPill(
+            index: i + 1,
+            label: steps[i],
+            active: i == currentStep,
+            completed: i < currentStep,
+            accentColor: accentColor,
+            duration: duration,
+            useBlur: useBlur,
+          ),
+          if (i < steps.length - 1)
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(2),
+                  child: Container(
+                    height: 2,
+                    color: Colors.white.withValues(alpha: 0.14),
+                    alignment: Alignment.centerLeft,
+                    child: AnimatedFractionallySizedBox(
+                      duration: duration,
+                      curve: Curves.easeOutCubic,
+                      widthFactor: currentStep > i ? 1.0 : 0.0,
+                      child: Container(height: 2, color: accentColor),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+}
+
+class _StepPill extends StatelessWidget {
+  const _StepPill({
+    required this.index,
+    required this.label,
+    required this.active,
+    required this.completed,
+    required this.accentColor,
+    required this.duration,
+    required this.useBlur,
+  });
+
+  final int index;
+  final String label;
+  final bool active;
+  final bool completed;
+  final Color accentColor;
+  final Duration duration;
+  final bool useBlur;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool highlighted = active || completed;
+    return Semantics(
+      label: 'Step $index: $label${completed ? ", completed" : active ? ", current" : ""}',
+      child: AnimatedContainer(
+        duration: duration,
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: highlighted
+              ? accentColor.withValues(alpha: useBlur ? 0.18 : 0.14)
+              : Colors.white.withValues(alpha: 0.05),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: highlighted
+                ? accentColor.withValues(alpha: 0.75)
+                : (useBlur
+                    ? Colors.white.withValues(alpha: 0.16)
+                    : EchoTheme.oledBorder),
+            width: 0.8,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Container(
+              width: 18,
+              height: 18,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: highlighted
+                    ? accentColor
+                    : Colors.white.withValues(alpha: 0.14),
+                shape: BoxShape.circle,
+              ),
+              child: completed
+                  ? const Icon(
+                      Icons.check_rounded,
+                      size: 12,
+                      color: Color(0xFF0B0E11),
+                    )
+                  : Text(
+                      '$index',
+                      style: TextStyle(
+                        color: highlighted
+                            ? const Color(0xFF0B0E11)
+                            : Colors.white.withValues(alpha: 0.78),
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                color: highlighted
+                    ? Colors.white
+                    : Colors.white.withValues(alpha: 0.68),
+                fontSize: 11.5,
+                fontWeight: highlighted ? FontWeight.w700 : FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
