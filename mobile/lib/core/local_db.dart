@@ -23,7 +23,7 @@ class LocalDb {
 
     _db = await openDatabase(
       dbPath,
-      version: 2,
+      version: 3,
       onCreate: (Database db, int version) async {
         await db.execute('''
           CREATE TABLE family_profile (
@@ -58,6 +58,7 @@ class LocalDb {
         ''');
 
         await _createAndSeedHazardsTable(db);
+        await _createUserSessionCacheTable(db);
 
         // Seed default building offline out of the box (KHG-SEC3-B14).
         await db.insert(
@@ -90,10 +91,23 @@ class LocalDb {
         if (oldVersion < 2) {
           await _createAndSeedHazardsTable(db);
         }
+        if (oldVersion < 3) {
+          await _createUserSessionCacheTable(db);
+        }
       },
     );
 
     return _db!;
+  }
+
+  static Future<void> _createUserSessionCacheTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS user_session_cache (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        role TEXT NOT NULL DEFAULT 'citizen' CHECK (role IN ('citizen', 'rescuer')),
+        updated_at TEXT NOT NULL
+      )
+    ''');
   }
 
   static Future<void> _createAndSeedHazardsTable(Database db) async {
@@ -230,5 +244,33 @@ class LocalDb {
   Future<void> deleteRoadHazard(String id) async {
     final Database db = await database;
     await db.delete('road_hazards', where: 'id = ?', whereArgs: <Object>[id]);
+  }
+
+  Future<UserRole> loadCachedUserRole() async {
+    final Database db = await database;
+    final List<Map<String, dynamic>> rows = await db.query(
+      'user_session_cache',
+      columns: <String>['role'],
+      where: 'id = ?',
+      whereArgs: <Object>[1],
+      limit: 1,
+    );
+    if (rows.isEmpty) return UserRole.citizen;
+    return rows.first['role'] == UserRole.rescuer.name
+        ? UserRole.rescuer
+        : UserRole.citizen;
+  }
+
+  Future<void> saveCachedUserRole(UserRole role) async {
+    final Database db = await database;
+    await db.insert(
+      'user_session_cache',
+      <String, dynamic>{
+        'id': 1,
+        'role': role.name,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
   }
 }
