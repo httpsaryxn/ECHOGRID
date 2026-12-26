@@ -28,7 +28,6 @@ class _AuthScreenState extends State<AuthScreen> {
   final TextEditingController _teamCodeController = TextEditingController();
 
   bool _isSignUp = false;
-  int _signUpStep = 0;
   bool _obscurePassword = true;
   bool _isSubmitting = false;
   UserRole _selectedRole = UserRole.citizen;
@@ -58,10 +57,6 @@ class _AuthScreenState extends State<AuthScreen> {
 
     if (_isSignUp) {
       if (!(_formKey.currentState?.validate() ?? false)) return;
-      if (_selectedRole == UserRole.rescuer && _signUpStep == 0) {
-        setState(() => _signUpStep = 1);
-        return;
-      }
     } else {
       final String email = _emailController.text.trim();
       final String password = _passwordController.text;
@@ -101,7 +96,6 @@ class _AuthScreenState extends State<AuthScreen> {
             _infoMessage =
                 'Account created. Check your email to confirm, then sign in.';
             _isSignUp = false;
-            _signUpStep = 0;
           });
         }
       } else {
@@ -132,7 +126,6 @@ class _AuthScreenState extends State<AuthScreen> {
     if (_isSignUp == signUp || _isSubmitting) return;
     setState(() {
       _isSignUp = signUp;
-      _signUpStep = 0;
       _errorMessage = null;
       _infoMessage = null;
       _emailError = null;
@@ -288,7 +281,7 @@ class _AuthScreenState extends State<AuthScreen> {
                                             child: KeyedSubtree(
                                               key: ValueKey<String>(
                                                 _isSignUp
-                                                    ? 'signup_${_selectedRole.name}_$_signUpStep'
+                                                    ? 'signup_${_selectedRole.name}'
                                                     : 'signin',
                                               ),
                                               child: _buildStepBody(
@@ -333,25 +326,12 @@ class _AuthScreenState extends State<AuthScreen> {
     required bool isRescuerMode,
     required Color accentColor,
   }) {
-    final bool isRescuerStepTwo = isRescuerMode && _signUpStep == 1;
-    final String primaryLabel = !_isSignUp
-        ? 'Sign In'
-        : (isRescuerMode && _signUpStep == 0 ? 'Continue' : 'Create Account');
+    final String primaryLabel = _isSignUp ? 'Create Account' : 'Sign In';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        if (isRescuerMode) ...<Widget>[
-          const SizedBox(height: 14),
-          AuthStepIndicator(
-            currentStep: _signUpStep,
-            steps: const <String>['Account', 'Rescue Unit'],
-            accentColor: accentColor,
-            reduceMotion: reduceMotion,
-            useBlur: useBlur,
-          ),
-        ],
-        if (_isSignUp && !isRescuerStepTwo) ...<Widget>[
+        if (_isSignUp) ...<Widget>[
           const SizedBox(height: 16),
           const FieldKicker('ACCOUNT TYPE'),
           const SizedBox(height: 8),
@@ -366,7 +346,6 @@ class _AuthScreenState extends State<AuthScreen> {
               setState(() {
                 _selectedRole =
                     isRescuer ? UserRole.rescuer : UserRole.citizen;
-                _signUpStep = 0;
               });
             },
           ),
@@ -380,121 +359,119 @@ class _AuthScreenState extends State<AuthScreen> {
             validator: (String? v) =>
                 (v == null || v.trim().isEmpty) ? 'Enter your full name' : null,
           ),
-        ],
-        if (isRescuerStepTwo) ...<Widget>[
-          const SizedBox(height: 16),
-          const FieldKicker('RESCUE ORGANIZATION'),
-          const SizedBox(height: 8),
-          AuthField(
-            controller: _orgNameController,
-            label: 'Organization',
-            icon: Icons.apartment_rounded,
-            enabled: !_isSubmitting,
-            textInputAction: TextInputAction.next,
-            validator: (String? v) => (v == null || v.trim().isEmpty)
-                ? 'Enter your organization'
-                : null,
-          ),
-          const SizedBox(height: 12),
-          AuthField(
-            controller: _teamCodeController,
-            label: 'Team code (optional)',
-            icon: Icons.badge_outlined,
-            enabled: !_isSubmitting,
-            textInputAction: TextInputAction.done,
-            onFieldSubmitted: (_) => _submit(),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: <Widget>[
-              const Icon(
-                Icons.verified_user_outlined,
-                size: 14,
-                color: EchoTheme.tacticalAmber,
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  'Rescue team verification is approved server-side.',
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.72),
-                    fontSize: 12,
+          if (isRescuerMode) ...<Widget>[
+            const SizedBox(height: 12),
+            AuthField(
+              controller: _orgNameController,
+              label: 'Organization',
+              icon: Icons.apartment_rounded,
+              enabled: !_isSubmitting,
+              textInputAction: TextInputAction.next,
+              validator: (String? v) => (v == null || v.trim().isEmpty)
+                  ? 'Enter your organization'
+                  : null,
+            ),
+            const SizedBox(height: 12),
+            AuthField(
+              controller: _teamCodeController,
+              label: 'Team code',
+              icon: Icons.badge_outlined,
+              enabled: !_isSubmitting,
+              textInputAction: TextInputAction.next,
+              validator: (String? v) => (v == null || v.trim().isEmpty)
+                  ? 'Enter your team code'
+                  : null,
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: <Widget>[
+                const Icon(
+                  Icons.verified_user_outlined,
+                  size: 14,
+                  color: EchoTheme.tacticalAmber,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Rescue team verification is approved server-side.',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.72),
+                      fontSize: 12,
+                    ),
                   ),
                 ),
-              ),
-            ],
-          ),
-        ] else ...<Widget>[
-          const SizedBox(height: 14),
-          AuthField(
-            controller: _emailController,
-            label: 'Email',
-            icon: Icons.mail_outline_rounded,
-            enabled: !_isSubmitting,
-            keyboardType: TextInputType.emailAddress,
-            textInputAction: TextInputAction.next,
-            hasError: !_isSignUp && _emailError != null,
-            onChanged: _isSignUp
-                ? null
-                : (_) {
-                    if (_emailError != null) {
-                      setState(() => _emailError = null);
-                    }
-                  },
-            validator: _isSignUp
-                ? (String? v) {
-                    final String value = v?.trim() ?? '';
-                    if (value.isEmpty || !value.contains('@')) {
-                      return 'Enter a valid email address';
-                    }
-                    return null;
-                  }
-                : null,
-          ),
-          if (!_isSignUp)
-            InlineValidationSlot(message: _emailError)
-          else
-            const SizedBox(height: 12),
-          AuthField(
-            controller: _passwordController,
-            label: 'Password',
-            icon: Icons.lock_outline_rounded,
-            enabled: !_isSubmitting,
-            obscureText: _obscurePassword,
-            textInputAction: TextInputAction.done,
-            hasError: !_isSignUp && _passwordError != null,
-            onChanged: _isSignUp
-                ? null
-                : (_) {
-                    if (_passwordError != null) {
-                      setState(() => _passwordError = null);
-                    }
-                  },
-            onFieldSubmitted: (_) => _submit(),
-            suffixIcon: IconButton(
-              tooltip: _obscurePassword ? 'Show password' : 'Hide password',
-              icon: Icon(
-                _obscurePassword
-                    ? Icons.visibility_outlined
-                    : Icons.visibility_off_outlined,
-                size: 19,
-                color: Colors.white.withValues(alpha: 0.72),
-              ),
-              onPressed: _isSubmitting
-                  ? null
-                  : () =>
-                      setState(() => _obscurePassword = !_obscurePassword),
+              ],
             ),
-            validator: _isSignUp
-                ? (String? v) {
-                    if (v == null || v.length < 6) {
-                      return 'Password must be at least 6 characters';
-                    }
-                    return null;
-                  }
-                : null,
-          ),
+          ],
         ],
+        const SizedBox(height: 14),
+        AuthField(
+          controller: _emailController,
+          label: 'Email',
+          icon: Icons.mail_outline_rounded,
+          enabled: !_isSubmitting,
+          keyboardType: TextInputType.emailAddress,
+          textInputAction: TextInputAction.next,
+          hasError: !_isSignUp && _emailError != null,
+          onChanged: _isSignUp
+              ? null
+              : (_) {
+                  if (_emailError != null) {
+                    setState(() => _emailError = null);
+                  }
+                },
+          validator: _isSignUp
+              ? (String? v) {
+                  final String value = v?.trim() ?? '';
+                  if (value.isEmpty || !value.contains('@')) {
+                    return 'Enter a valid email address';
+                  }
+                  return null;
+                }
+              : null,
+        ),
+        if (!_isSignUp)
+          InlineValidationSlot(message: _emailError)
+        else
+          const SizedBox(height: 12),
+        AuthField(
+          controller: _passwordController,
+          label: 'Password',
+          icon: Icons.lock_outline_rounded,
+          enabled: !_isSubmitting,
+          obscureText: _obscurePassword,
+          textInputAction: TextInputAction.done,
+          hasError: !_isSignUp && _passwordError != null,
+          onChanged: _isSignUp
+              ? null
+              : (_) {
+                  if (_passwordError != null) {
+                    setState(() => _passwordError = null);
+                  }
+                },
+          onFieldSubmitted: (_) => _submit(),
+          suffixIcon: IconButton(
+            tooltip: _obscurePassword ? 'Show password' : 'Hide password',
+            icon: Icon(
+              _obscurePassword
+                  ? Icons.visibility_outlined
+                  : Icons.visibility_off_outlined,
+              size: 19,
+              color: Colors.white.withValues(alpha: 0.72),
+            ),
+            onPressed: _isSubmitting
+                ? null
+                : () => setState(() => _obscurePassword = !_obscurePassword),
+          ),
+          validator: _isSignUp
+              ? (String? v) {
+                  if (v == null || v.length < 6) {
+                    return 'Password must be at least 6 characters';
+                  }
+                  return null;
+                }
+              : null,
+        ),
         if (!_isSignUp) ...<Widget>[
           InlineValidationSlot(message: _passwordError),
           Align(
@@ -549,99 +526,46 @@ class _AuthScreenState extends State<AuthScreen> {
           ),
         ],
         SizedBox(height: _isSignUp ? 18 : 6),
-        Row(
-          children: <Widget>[
-            if (isRescuerStepTwo) ...<Widget>[
-              Semantics(
-                button: true,
-                label: 'Back to step 1',
-                child: PressScale(
-                  enabled: !_isSubmitting && !reduceMotion,
-                  child: SizedBox(
-                    height: 48,
-                    child: OutlinedButton(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.white,
-                        backgroundColor: Colors.transparent,
-                        elevation: 0,
-                        animationDuration: useBlur ? null : Duration.zero,
-                        splashFactory:
-                            useBlur ? null : NoSplash.splashFactory,
-                        padding: const EdgeInsets.symmetric(horizontal: 18),
-                        side: BorderSide(
-                          color: useBlur
-                              ? Colors.white.withValues(alpha: 0.22)
-                              : EchoTheme.oledBorder,
-                          width: 0.8,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(30),
-                        ),
-                      ),
-                      onPressed: _isSubmitting
-                          ? null
-                          : () => setState(() {
-                                _signUpStep = 0;
-                                _errorMessage = null;
-                              }),
-                      child: const Text(
-                        'Back',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
+        Semantics(
+          button: true,
+          label: primaryLabel,
+          child: PressScale(
+            enabled: !_isSubmitting && !reduceMotion,
+            child: SizedBox(
+              height: 48,
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  disabledBackgroundColor:
+                      Colors.white.withValues(alpha: 0.72),
+                  foregroundColor: const Color(0xFF0B0E11),
+                  elevation: 0,
+                  animationDuration: useBlur ? null : Duration.zero,
+                  splashFactory: useBlur ? null : NoSplash.splashFactory,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(30),
                   ),
                 ),
-              ),
-              const SizedBox(width: 10),
-            ],
-            Expanded(
-              child: Semantics(
-                button: true,
-                label: primaryLabel,
-                child: PressScale(
-                  enabled: !_isSubmitting && !reduceMotion,
-                  child: SizedBox(
-                    height: 48,
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        disabledBackgroundColor:
-                            Colors.white.withValues(alpha: 0.72),
-                        foregroundColor: const Color(0xFF0B0E11),
-                        elevation: 0,
-                        animationDuration: useBlur ? null : Duration.zero,
-                        splashFactory:
-                            useBlur ? null : NoSplash.splashFactory,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(30),
+                onPressed: _isSubmitting ? null : _submit,
+                child: _isSubmitting
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Color(0xFF0B0E11),
+                        ),
+                      )
+                    : Text(
+                        primaryLabel,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
-                      onPressed: _isSubmitting ? null : _submit,
-                      child: _isSubmitting
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Color(0xFF0B0E11),
-                              ),
-                            )
-                          : Text(
-                              primaryLabel,
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                    ),
-                  ),
-                ),
               ),
             ),
-          ],
+          ),
         ),
         if (!_isSignUp) ...<Widget>[
           const SizedBox(height: 14),
@@ -703,11 +627,7 @@ class _AuthScreenState extends State<AuthScreen> {
                       borderRadius: BorderRadius.circular(14),
                     ),
                   ),
-                  icon: const Icon(
-                    Icons.g_mobiledata_rounded,
-                    size: 22,
-                    color: Colors.white,
-                  ),
+                  icon: const GoogleLogo(size: 19),
                   label: const Text(
                     'Continue with Google',
                     style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
