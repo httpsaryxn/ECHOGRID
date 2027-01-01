@@ -1,8 +1,8 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/theme.dart';
 import '../../services/supabase_service.dart';
@@ -45,11 +45,8 @@ Future<void> showEmailOtpSheet(
   );
 }
 
-String _friendlyError(Object error, String fallback) {
-  if (error is AuthException) return error.message;
-  if (error is PostgrestException) return error.message;
-  if (error is StateError) return error.message;
-  return fallback;
+String _friendlyError(Object error, {bool isOtpVerify = false}) {
+  return SupabaseService.friendlyError(error, isOtpVerify: isOtpVerify);
 }
 
 class _SheetFrame extends StatelessWidget {
@@ -166,7 +163,11 @@ class _ForgotPasswordSheetState extends State<_ForgotPasswordSheet> {
 
   Future<void> _sendReset() async {
     final String email = _emailController.text.trim();
-    if (email.isEmpty || !email.contains('@')) {
+    if (email.isEmpty) {
+      setState(() => _error = 'Enter your email address');
+      return;
+    }
+    if (!email.contains('@')) {
       setState(() => _error = 'Enter a valid email address');
       return;
     }
@@ -179,12 +180,7 @@ class _ForgotPasswordSheetState extends State<_ForgotPasswordSheet> {
       if (mounted) setState(() => _sent = true);
     } catch (error) {
       if (mounted) {
-        setState(
-          () => _error = _friendlyError(
-            error,
-            'Could not send reset link. Check your connection.',
-          ),
-        );
+        setState(() => _error = _friendlyError(error));
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
@@ -197,7 +193,7 @@ class _ForgotPasswordSheetState extends State<_ForgotPasswordSheet> {
       reduceMotion: widget.reduceMotion,
       title: 'Reset password',
       subtitle:
-          'Enter your email for a reset link. In an emergency or offline, close this sheet and tap Continue Offline / SOS.',
+          'Enter your email for a reset link. In an emergency or offline, close this sheet and tap SOS.',
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -286,38 +282,68 @@ class _EmailOtpSheetState extends State<_EmailOtpSheet> {
   late final TextEditingController _emailController =
       TextEditingController(text: widget.initialEmail.trim());
   final TextEditingController _codeController = TextEditingController();
+  Timer? _resendTimer;
+  int _resendCooldownSec = 0;
   bool _codeSent = false;
   bool _isSubmitting = false;
+  bool _resentNotice = false;
   String? _error;
+
+  static final RegExp _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
   @override
   void dispose() {
+    _resendTimer?.cancel();
     _emailController.dispose();
     _codeController.dispose();
     super.dispose();
   }
 
-  Future<void> _sendCode() async {
+  void _startCooldown() {
+    _resendTimer?.cancel();
+    setState(() => _resendCooldownSec = 30);
+    _resendTimer = Timer.periodic(const Duration(seconds: 1), (Timer timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_resendCooldownSec <= 1) {
+        timer.cancel();
+        setState(() => _resendCooldownSec = 0);
+      } else {
+        setState(() => _resendCooldownSec -= 1);
+      }
+    });
+  }
+
+  Future<void> _sendCode({bool isResend = false}) async {
     final String email = _emailController.text.trim();
-    if (email.isEmpty || !email.contains('@')) {
+    if (email.isEmpty) {
+      setState(() => _error = 'Enter your email address');
+      return;
+    }
+    if (!_emailRegex.hasMatch(email)) {
       setState(() => _error = 'Enter a valid email address');
       return;
     }
     setState(() {
       _error = null;
+      _resentNotice = false;
       _isSubmitting = true;
     });
     try {
       await SupabaseService.sendEmailOtp(email);
-      if (mounted) setState(() => _codeSent = true);
+      if (mounted) {
+        if (isResend) _codeController.clear();
+        setState(() {
+          _codeSent = true;
+          _resentNotice = isResend;
+        });
+        _startCooldown();
+      }
     } catch (error) {
       if (mounted) {
-        setState(
-          () => _error = _friendlyError(
-            error,
-            'Could not send code. Check your connection.',
-          ),
-        );
+        setState(() => _error = _friendlyError(error));
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
@@ -332,6 +358,7 @@ class _EmailOtpSheetState extends State<_EmailOtpSheet> {
     }
     setState(() {
       _error = null;
+      _resentNotice = false;
       _isSubmitting = true;
     });
     try {
@@ -342,12 +369,7 @@ class _EmailOtpSheetState extends State<_EmailOtpSheet> {
       if (mounted) Navigator.of(context).pop();
     } catch (error) {
       if (mounted) {
-        setState(
-          () => _error = _friendlyError(
-            error,
-            'Invalid or expired code. Please try again.',
-          ),
-        );
+        setState(() => _error = _friendlyError(error, isOtpVerify: true));
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
@@ -371,39 +393,84 @@ class _EmailOtpSheetState extends State<_EmailOtpSheet> {
               controller: _emailController,
               label: 'Email',
               icon: Icons.mail_outline_rounded,
+              enabled: !_isSubmitting,
               keyboardType: TextInputType.emailAddress,
+              onChanged: (_) {
+                if (_error != null) setState(() => _error = null);
+              },
               onSubmitted: (_) => _sendCode(),
             )
           else ...<Widget>[
             _SheetField(
               controller: _codeController,
               label: '6-digit code',
-              icon: Icons.pin_outlined,
+              icon: Icons.password_rounded,
+              enabled: !_isSubmitting,
               keyboardType: TextInputType.number,
               maxLength: 6,
               inputFormatters: <TextInputFormatter>[
                 FilteringTextInputFormatter.digitsOnly,
               ],
+              onChanged: (_) {
+                if (_error != null || _resentNotice) {
+                  setState(() {
+                    _error = null;
+                    _resentNotice = false;
+                  });
+                }
+              },
               onSubmitted: (_) => _verifyCode(),
             ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: _isSubmitting
-                    ? null
-                    : () => setState(() {
-                          _codeSent = false;
-                          _codeController.clear();
-                          _error = null;
-                        }),
-                child: Text(
-                  'Use a different email',
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.72),
-                    fontSize: 12,
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: <Widget>[
+                TextButton(
+                  onPressed: (_isSubmitting || _resendCooldownSec > 0)
+                      ? null
+                      : () => _sendCode(isResend: true),
+                  child: Text(
+                    _resendCooldownSec > 0
+                        ? 'Resend code (${_resendCooldownSec}s)'
+                        : 'Resend code',
+                    style: TextStyle(
+                      color: Colors.white.withValues(
+                        alpha: _resendCooldownSec > 0 ? 0.42 : 0.85,
+                      ),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
-              ),
+                TextButton(
+                  onPressed: _isSubmitting
+                      ? null
+                      : () {
+                          _resendTimer?.cancel();
+                          setState(() {
+                            _codeSent = false;
+                            _resentNotice = false;
+                            _resendCooldownSec = 0;
+                            _codeController.clear();
+                            _error = null;
+                          });
+                        },
+                  child: Text(
+                    'Use a different email',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.72),
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (_resentNotice) ...<Widget>[
+            const SizedBox(height: 10),
+            const _SheetNotice(
+              icon: Icons.check_circle_outline_rounded,
+              color: EchoTheme.safeGreen,
+              text: 'A new 6-digit code was sent to your email.',
             ),
           ],
           if (_error != null) ...<Widget>[
@@ -466,6 +533,7 @@ class _SheetField extends StatelessWidget {
     this.enabled = true,
     this.maxLength,
     this.inputFormatters,
+    this.onChanged,
     this.onSubmitted,
   });
 
@@ -476,6 +544,7 @@ class _SheetField extends StatelessWidget {
   final bool enabled;
   final int? maxLength;
   final List<TextInputFormatter>? inputFormatters;
+  final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
 
   @override
@@ -486,6 +555,7 @@ class _SheetField extends StatelessWidget {
       keyboardType: keyboardType,
       maxLength: maxLength,
       inputFormatters: inputFormatters,
+      onChanged: onChanged,
       onSubmitted: onSubmitted,
       style: const TextStyle(color: Colors.white, fontSize: 14),
       decoration: InputDecoration(

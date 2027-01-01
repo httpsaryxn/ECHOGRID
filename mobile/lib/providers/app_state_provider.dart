@@ -34,6 +34,7 @@ class AppStateProvider extends ChangeNotifier {
   bool _isAuthenticated = false;
   bool _offlineBypass = false;
   bool _listeningToSupabaseInit = false;
+  String? _authError;
 
   AppMode get appMode => _appMode;
   UserRole get userRole => _userRole;
@@ -54,6 +55,13 @@ class AppStateProvider extends ChangeNotifier {
   bool get isAuthenticated => _isAuthenticated;
   bool get isVerified => _profile?.isVerified ?? false;
   bool get offlineBypass => _offlineBypass;
+  String? get authError => _authError;
+
+  void clearAuthError() {
+    if (_authError == null) return;
+    _authError = null;
+    notifyListeners();
+  }
 
   /// Auth gate: shown on fresh launch until authenticated, bypassed offline,
   /// in Disaster Mode, or at critical battery (< 5%).
@@ -106,6 +114,7 @@ class AppStateProvider extends ChangeNotifier {
   /// Bypasses AuthScreen immediately; default enters CitizenShell in Disaster Mode.
   void continueOffline({bool enterDisasterMode = true}) {
     _offlineBypass = true;
+    _authError = null;
     if (enterDisasterMode) {
       _userRole = UserRole.citizen;
       _appMode = AppMode.disaster;
@@ -118,6 +127,7 @@ class AppStateProvider extends ChangeNotifier {
     _profile = null;
     _isAuthenticated = false;
     _offlineBypass = false;
+    _authError = null;
     notifyListeners();
     try {
       await SupabaseService.signOut();
@@ -149,15 +159,22 @@ class AppStateProvider extends ChangeNotifier {
     _authStateSub?.cancel();
     _authStateSub = SupabaseService.onAuthStateChange.listen(
       _handleAuthState,
-      onError: (_) {},
+      onError: _handleAuthError,
     );
     final Session? session = SupabaseService.currentSession;
     if (session != null) {
       _isAuthenticated = true;
       _offlineBypass = false;
+      _authError = null;
       notifyListeners();
       unawaited(_loadProfile());
     }
+  }
+
+  void _handleAuthError(Object error) {
+    if (_disposed) return;
+    _authError = SupabaseService.friendlyError(error, isGoogle: true);
+    notifyListeners();
   }
 
   void _handleAuthState(AuthState authState) {
@@ -166,6 +183,7 @@ class AppStateProvider extends ChangeNotifier {
     _isAuthenticated = hasSession;
     if (hasSession) {
       _offlineBypass = false;
+      _authError = null;
       notifyListeners();
       unawaited(_loadProfile());
     } else {

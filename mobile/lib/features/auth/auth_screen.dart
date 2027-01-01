@@ -48,6 +48,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Future<void> _submit() async {
     FocusScope.of(context).unfocus();
+    context.read<AppStateProvider>().clearAuthError();
     setState(() {
       _errorMessage = null;
       _infoMessage = null;
@@ -60,12 +61,14 @@ class _AuthScreenState extends State<AuthScreen> {
     } else {
       final String email = _emailController.text.trim();
       final String password = _passwordController.text;
-      final String? emailError = (email.isEmpty || !email.contains('@'))
-          ? 'Enter a valid email address'
-          : null;
-      final String? passwordError = password.length < 6
-          ? 'Password must be at least 6 characters'
-          : null;
+      final String? emailError = email.isEmpty
+          ? 'Enter your email address'
+          : (!email.contains('@') ? 'Enter a valid email address' : null);
+      final String? passwordError = password.isEmpty
+          ? 'Enter your password'
+          : (password.length < 6
+              ? 'Password must be at least 6 characters'
+              : null);
       if (emailError != null || passwordError != null) {
         setState(() {
           _emailError = emailError;
@@ -104,18 +107,9 @@ class _AuthScreenState extends State<AuthScreen> {
           password: _passwordController.text,
         );
       }
-    } on AuthException catch (error) {
-      if (mounted) setState(() => _errorMessage = error.message);
-    } on PostgrestException catch (error) {
-      if (mounted) setState(() => _errorMessage = error.message);
-    } on StateError catch (error) {
-      if (mounted) setState(() => _errorMessage = error.message);
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
-        setState(() {
-          _errorMessage =
-              'Could not complete sign-in. Check your connection or continue offline.';
-        });
+        setState(() => _errorMessage = SupabaseService.friendlyError(error));
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
@@ -124,6 +118,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
   void _toggleMode(bool signUp) {
     if (_isSignUp == signUp || _isSubmitting) return;
+    context.read<AppStateProvider>().clearAuthError();
     setState(() {
       _isSignUp = signUp;
       _errorMessage = null;
@@ -135,27 +130,31 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Future<void> _handleGoogleSignIn() async {
     FocusScope.of(context).unfocus();
+    context.read<AppStateProvider>().clearAuthError();
     setState(() {
       _errorMessage = null;
       _infoMessage = null;
       _isSubmitting = true;
     });
     try {
-      await SupabaseService.signInWithGoogle();
-    } on UnsupportedError catch (error) {
-      if (mounted) {
+      final bool launched = await SupabaseService.signInWithGoogle();
+      if (!mounted) return;
+      if (launched) {
         setState(
           () => _infoMessage =
-              error.message ?? 'Google sign-in is not configured yet.',
+              'Complete Google sign-in in your browser, or use Email & Password, 6-digit code, or SOS anytime.',
+        );
+      } else {
+        setState(
+          () => _errorMessage =
+              'Could not open Google sign-in. Use Email & Password, 6-digit code, or tap SOS to continue offline.',
         );
       }
-    } on AuthException catch (error) {
-      if (mounted) setState(() => _errorMessage = error.message);
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
         setState(
           () => _errorMessage =
-              'Could not start Google sign-in. Try email or continue offline.',
+              SupabaseService.friendlyError(error, isGoogle: true),
         );
       }
     } finally {
@@ -327,6 +326,8 @@ class _AuthScreenState extends State<AuthScreen> {
     required Color accentColor,
   }) {
     final String primaryLabel = _isSignUp ? 'Create Account' : 'Sign In';
+    final String? visibleError =
+        _errorMessage ?? context.watch<AppStateProvider>().authError;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -423,7 +424,8 @@ class _AuthScreenState extends State<AuthScreen> {
           validator: _isSignUp
               ? (String? v) {
                   final String value = v?.trim() ?? '';
-                  if (value.isEmpty || !value.contains('@')) {
+                  if (value.isEmpty) return 'Enter your email address';
+                  if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(value)) {
                     return 'Enter a valid email address';
                   }
                   return null;
@@ -465,7 +467,9 @@ class _AuthScreenState extends State<AuthScreen> {
           ),
           validator: _isSignUp
               ? (String? v) {
-                  if (v == null || v.length < 6) {
+                  if (v == null || v.isEmpty) return 'Enter your password';
+                  if (v.trim().isEmpty) return 'Enter a valid password';
+                  if (v.length < 6) {
                     return 'Password must be at least 6 characters';
                   }
                   return null;
@@ -509,12 +513,12 @@ class _AuthScreenState extends State<AuthScreen> {
             ),
           ),
         ],
-        if (_errorMessage != null) ...<Widget>[
+        if (visibleError != null) ...<Widget>[
           const SizedBox(height: 12),
           StatusBanner(
             icon: Icons.error_outline_rounded,
             color: EchoTheme.stormAlert,
-            text: _errorMessage!,
+            text: visibleError,
           ),
         ],
         if (_infoMessage != null) ...<Widget>[
@@ -627,7 +631,7 @@ class _AuthScreenState extends State<AuthScreen> {
                       borderRadius: BorderRadius.circular(14),
                     ),
                   ),
-                  icon: const GoogleLogo(size: 19),
+                  icon: const GoogleLogo(size: 20),
                   label: const Text(
                     'Continue with Google',
                     style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
@@ -664,14 +668,20 @@ class _AuthScreenState extends State<AuthScreen> {
                       borderRadius: BorderRadius.circular(14),
                     ),
                   ),
-                  icon: Icon(
-                    Icons.pin_outlined,
-                    size: 17,
-                    color: Colors.white.withValues(alpha: 0.88),
+                  icon: SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: Center(
+                      child: Icon(
+                        Icons.mark_email_unread_outlined,
+                        size: 20,
+                        color: Colors.white.withValues(alpha: 0.92),
+                      ),
+                    ),
                   ),
                   label: const Text(
                     'Email 6-digit code',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
                   ),
                   onPressed: _isSubmitting
                       ? null
