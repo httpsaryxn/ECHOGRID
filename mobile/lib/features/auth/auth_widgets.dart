@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../../core/constants.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/demo_switcher_bar.dart';
-import '../../services/supabase_service.dart';
 import 'border_glow.dart';
 
 class AuthHeader extends StatelessWidget {
@@ -52,7 +51,7 @@ class SosEscapeFooter extends StatelessWidget {
   Widget build(BuildContext context) {
     final bool useBlur = !reduceMotion;
     final Widget buttonBody = Container(
-      height: 50,
+      height: 52,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(30),
         gradient: useBlur
@@ -60,13 +59,13 @@ class SosEscapeFooter extends StatelessWidget {
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: <Color>[
-                  const Color(0xFFFF3B30).withValues(alpha: 0.48),
-                  const Color(0xFFDC2626).withValues(alpha: 0.36),
-                  const Color(0xFF7F1D1D).withValues(alpha: 0.52),
+                  const Color(0xFFFF3B30).withValues(alpha: 0.50),
+                  const Color(0xFFDC2626).withValues(alpha: 0.38),
+                  const Color(0xFF7F1D1D).withValues(alpha: 0.54),
                 ],
               )
             : null,
-        color: useBlur ? null : const Color(0xFF280507),
+        color: useBlur ? null : EchoTheme.oledBlack,
       ),
       child: Stack(
         alignment: Alignment.center,
@@ -83,7 +82,7 @@ class SosEscapeFooter extends StatelessWidget {
                     gradient: LinearGradient(
                       colors: <Color>[
                         Colors.white.withValues(alpha: 0.0),
-                        Colors.white.withValues(alpha: 0.36),
+                        Colors.white.withValues(alpha: 0.38),
                         Colors.white.withValues(alpha: 0.0),
                       ],
                     ),
@@ -97,41 +96,19 @@ class SosEscapeFooter extends StatelessWidget {
               borderRadius: BorderRadius.circular(30),
               splashFactory: useBlur ? null : NoSplash.splashFactory,
               onTap: onContinueOffline,
-              child: SizedBox(
-                height: 50,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: <Widget>[
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 2.5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: const Text(
-                        'SOS',
-                        style: TextStyle(
-                          color: Color(0xFFB91C1C),
-                          fontSize: 11,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 0.7,
-                        ),
-                      ),
+              child: const SizedBox(
+                height: 52,
+                width: double.infinity,
+                child: Center(
+                  child: Text(
+                    'SOS',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 1.6,
                     ),
-                    const SizedBox(width: 10),
-                    const Text(
-                      'Continue Offline / SOS',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.25,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -140,49 +117,28 @@ class SosEscapeFooter extends StatelessWidget {
       ),
     );
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        Semantics(
-          button: true,
-          label: 'Continue Offline and open Disaster SOS Mode',
-          child: PressScale(
-            enabled: !reduceMotion,
-            child: BorderGlow(
-              borderRadius: 30,
-              borderWidth: 1.35,
-              coneSpread: 0.25,
-              glowRadius: 18,
-              reduceMotion: reduceMotion,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(30),
-                child: useBlur
-                    ? BackdropFilter(
-                        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                        child: buttonBody,
-                      )
-                    : buttonBody,
-              ),
-            ),
+    return Semantics(
+      button: true,
+      label: 'Emergency SOS offline bypass',
+      child: PressScale(
+        enabled: !reduceMotion,
+        child: BorderGlow(
+          borderRadius: 30,
+          borderWidth: 1.35,
+          coneSpread: 0.25,
+          glowRadius: 18,
+          reduceMotion: reduceMotion,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(30),
+            child: useBlur
+                ? BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                    child: buttonBody,
+                  )
+                : buttonBody,
           ),
         ),
-        const SizedBox(height: 10),
-        ValueListenableBuilder<bool>(
-          valueListenable: SupabaseService.initializedNotifier,
-          builder: (_, bool ready, _) {
-            return Text(
-              ready
-                  ? 'Emergency SOS always works offline without an account.'
-                  : 'Connecting to auth service… SOS stays ready offline.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.72),
-                fontSize: 11,
-              ),
-            );
-          },
-        ),
-      ],
+      ),
     );
   }
 }

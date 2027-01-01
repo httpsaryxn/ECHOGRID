@@ -1,11 +1,16 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:echogrid/core/constants.dart';
 import 'package:echogrid/features/auth/auth_screen.dart';
 import 'package:echogrid/features/auth/auth_widgets.dart';
 import 'package:echogrid/features/auth/border_glow.dart';
 import 'package:echogrid/providers/app_state_provider.dart';
+import 'package:echogrid/services/supabase_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 Widget _wrapAuth(AppStateProvider state) {
   return ChangeNotifierProvider<AppStateProvider>.value(
@@ -26,7 +31,11 @@ void main() {
     expect(find.text('Sign in to EchoGrid'), findsOneWidget);
     expect(find.text('Email'), findsOneWidget);
     expect(find.text('Password'), findsOneWidget);
-    expect(find.text('Continue Offline / SOS'), findsOneWidget);
+    expect(find.text('SOS'), findsOneWidget);
+    expect(
+      find.text('Emergency SOS always works offline without an account.'),
+      findsNothing,
+    );
     expect(find.byType(BackdropFilter), findsWidgets);
 
     await tester.tap(find.text('Sign Up'));
@@ -77,8 +86,8 @@ void main() {
     expect(find.text('Enter your full name'), findsOneWidget);
     expect(find.text('Enter your organization'), findsOneWidget);
     expect(find.text('Enter your team code'), findsOneWidget);
-    expect(find.text('Enter a valid email address'), findsOneWidget);
-    expect(find.text('Password must be at least 6 characters'), findsOneWidget);
+    expect(find.text('Enter your email address'), findsOneWidget);
+    expect(find.text('Enter your password'), findsOneWidget);
   });
 
   testWidgets(
@@ -106,8 +115,8 @@ void main() {
     addTearDown(state.dispose);
 
     await tester.pumpWidget(_wrapAuth(state));
-    await tester.ensureVisible(find.text('Continue Offline / SOS'));
-    await tester.tap(find.text('Continue Offline / SOS'));
+    await tester.ensureVisible(find.text('SOS'));
+    await tester.tap(find.text('SOS'));
     await tester.pump();
 
     expect(state.offlineBypass, isTrue);
@@ -140,7 +149,7 @@ void main() {
     expect(find.text('Email 6-digit code'), findsOneWidget);
     expect(
       find.ancestor(
-        of: find.text('Continue Offline / SOS'),
+        of: find.text('SOS'),
         matching: find.byType(BorderGlow),
       ),
       findsOneWidget,
@@ -155,19 +164,55 @@ void main() {
     Navigator.of(tester.element(find.text('Reset password'))).pop();
     await tester.pumpAndSettle();
 
-    // Email 6-digit code sheet
+    // Email 6-digit code sheet validation, error clearing, and button icon sizing
+    expect(find.byIcon(Icons.mark_email_unread_outlined), findsOneWidget);
+    final Size emailIconSize =
+        tester.getSize(find.byIcon(Icons.mark_email_unread_outlined));
+    final Size googleLogoSize = tester.getSize(find.byType(GoogleLogo));
+    expect(emailIconSize, googleLogoSize);
+
     await tester.ensureVisible(find.text('Email 6-digit code'));
     await tester.tap(find.text('Email 6-digit code'));
     await tester.pumpAndSettle();
     expect(find.text('Send Code'), findsOneWidget);
+
+    await tester.tap(find.text('Send Code'));
+    await tester.pump();
+    expect(find.text('Enter your email address'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Email').last,
+      'bad-email',
+    );
+    await tester.pump();
+    expect(find.text('Enter your email address'), findsNothing);
+
+    await tester.tap(find.text('Send Code'));
+    await tester.pump();
+    expect(find.text('Enter a valid email address'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Email').last,
+      'citizen@echogrid.org',
+    );
+    await tester.tap(find.text('Send Code'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Auth is not configured for this build'),
+      findsOneWidget,
+    );
+
     Navigator.of(tester.element(find.text('Send Code'))).pop();
     await tester.pumpAndSettle();
 
-    // Google placeholder banner
+    // Google Sign-In shows clear non-blocking error when auth is unconfigured
     await tester.ensureVisible(find.text('Continue with Google'));
     await tester.tap(find.text('Continue with Google'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Google sign-in is not configured yet'), findsOneWidget);
+    expect(
+      find.textContaining('Auth is not configured for this build'),
+      findsOneWidget,
+    );
 
     // Switch to Sign Up via bottom link
     await tester.ensureVisible(
@@ -201,5 +246,105 @@ void main() {
       return dec is BoxDecoration && (dec.boxShadow?.isNotEmpty ?? false);
     });
     expect(hasBoxShadow, isFalse);
+  });
+
+  testWidgets(
+      'Sign In inline validation keeps Sign In and SOS button positions fixed',
+      (WidgetTester tester) async {
+    final AppStateProvider state = AppStateProvider();
+    addTearDown(state.dispose);
+
+    await tester.pumpWidget(_wrapAuth(state));
+
+    final double initialSignInY =
+        tester.getTopLeft(find.widgetWithText(FilledButton, 'Sign In')).dy;
+    final double initialSosY = tester.getTopLeft(find.text('SOS')).dy;
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign In'));
+    await tester.pump();
+
+    expect(find.text('Enter your email address'), findsOneWidget);
+    expect(find.text('Enter your password'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.widgetWithText(FilledButton, 'Sign In')).dy,
+      initialSignInY,
+    );
+    expect(tester.getTopLeft(find.text('SOS')).dy, initialSosY);
+  });
+
+  test('SupabaseService.friendlyError maps auth, OTP, rate-limit, offline, and OAuth errors',
+      () {
+    expect(
+      SupabaseService.friendlyError(
+        const AuthException('Invalid login credentials'),
+      ),
+      contains('Incorrect email or password'),
+    );
+    expect(
+      SupabaseService.friendlyError(
+        const AuthException('Email not confirmed'),
+      ),
+      contains('Confirm your email'),
+    );
+    expect(
+      SupabaseService.friendlyError(
+        const AuthException('For security purposes, rate limit exceeded'),
+      ),
+      contains('Too many attempts'),
+    );
+    expect(
+      SupabaseService.friendlyError(TimeoutException('timed out')),
+      contains('No internet connection or request timed out'),
+    );
+    expect(
+      SupabaseService.friendlyError(const SocketException('offline')),
+      contains('No internet connection or request timed out'),
+    );
+    expect(
+      SupabaseService.friendlyError(
+        const AuthException('Token has expired or is invalid'),
+        isOtpVerify: true,
+      ),
+      contains('Code is invalid or expired'),
+    );
+    expect(
+      SupabaseService.friendlyError(
+        const AuthException('Unsupported provider: provider is not enabled'),
+        isGoogle: true,
+      ),
+      contains('not enabled on the server yet'),
+    );
+    expect(
+      SupabaseService.friendlyError(
+        const AuthException('access_denied'),
+        isGoogle: true,
+      ),
+      contains('cancelled'),
+    );
+    expect(
+      SupabaseService.friendlyError(
+        const SocketException('offline'),
+        isGoogle: true,
+      ),
+      contains('Google sign-in could not connect'),
+    );
+    expect(
+      SupabaseService.friendlyError(
+        const AuthException('User already registered'),
+      ),
+      contains('already exists'),
+    );
+    expect(
+      SupabaseService.friendlyError(
+        const AuthException('Password should be at least 6 characters'),
+      ),
+      contains('Password is too weak'),
+    );
+    expect(
+      SupabaseService.friendlyError(
+        const PostgrestException(message: 'permission denied', code: '42501'),
+      ),
+      contains('profile setup was blocked'),
+    );
   });
 }
